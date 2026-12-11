@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Status servisa – Britvela</title>
+<meta name="description" content="Provjerite status popravka vašeg stroja u servisu Britvela, Kuparsko Polje.">
+<script src="config.js"></script><script src="lib/supabase.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f2ee,#101010);--card:light-dark(#fff,#1b1b1b);--ink:light-dark(#141414,#f1efe8);--mute:light-dark(#66635c,#a19d93);--line:light-dark(#dedbd2,#2f2e2b);--y:#FBC707;--k:#141414;--red:#D7263D;--grn:#1f7a3a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Barlow,system-ui,sans-serif}
+h1,h2{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0}
+header{background:var(--k);color:#fff;padding:22px max(5vw,18px) 26px;border-bottom:8px solid var(--y)}
+.logo{font:800 40px/1 "Barlow Condensed",sans-serif;color:var(--y)}
+header p{margin:6px 0 0;color:#cfcbbf}
+main{max-width:620px;margin:0 auto;padding:24px 18px 60px;display:grid;gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+h1{font-size:40px}
+form{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:15px}
+input{font:inherit;font-size:20px;min-height:52px;border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:light-dark(#fff,#111);color:inherit;text-transform:uppercase;letter-spacing:1px}
+button{grid-column:1/-1;font:700 20px "Barlow Condensed",sans-serif;min-height:52px;border:0;border-radius:10px;background:var(--y);color:#141414;cursor:pointer}
+:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.hint{grid-column:1/-1;margin:0;color:var(--mute);font-size:15px}
+.err{color:var(--red);font-weight:600}
+.big{font:800 34px/1.05 "Barlow Condensed",sans-serif;margin:4px 0 2px}
+.steps{list-style:none;padding:0;margin:18px 0 6px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.steps li{font-size:12.5px;line-height:1.25;font-weight:600;color:var(--mute);padding-top:12px;border-top:6px solid var(--line)}
+.steps li.on{color:var(--ink);border-color:var(--y)}
+.row{display:grid;grid-template-columns:9em 1fr;gap:4px 12px;margin-top:14px}.row span{color:var(--mute)}
+.ok{background:light-dark(#fffbe6,#2a2410);border:2px solid var(--y);border-radius:12px;padding:12px 14px;margin-top:14px}
+.pay{font:800 28px "Barlow Condensed",sans-serif}
+footer{color:var(--mute);font-size:15px;text-align:center}
+footer a{color:inherit}
+@media(max-width:480px){form{grid-template-columns:1fr}.row{grid-template-columns:1fr}.row span{margin-top:6px}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<header><div class="logo">BRITVELA</div><p>Ovlašteni servis Stihl i Husqvarna · Kuparsko Polje 4, Kupari</p></header>
+<main>
+ <section class="card">
+  <h1>Status servisa</h1>
+  <p style="margin:6px 0 16px;color:var(--mute)">Broj naloga i šifru pronaći ćete na servisnom nalogu koji ste dobili pri predaji stroja.</p>
+  <form id="f">
+   <label>Broj naloga<input name="n" placeholder="2026-0001" autocomplete="off" required inputmode="numeric"></label>
+   <label>Šifra<input name="k" placeholder="ABC-123" autocomplete="off" required maxlength="8"></label>
+   <button type="submit">Provjeri status</button>
+   <p class="hint" id="msg" role="status"></p>
+  </form>
+ </section>
+ <section class="card" id="res" hidden></section>
+ <footer>Pitanja o popravku: <a href="tel:+38520485832">020 485 832</a></footer>
+</main>
+<script>
+{
+const B=window.BRITVELA||{};
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pd=s=>{if(!s)return null;const[a,b,c]=String(s).split('-').map(Number);return new Date(a,b-1,c)};
+const fd=d=>d?d.getDate()+'. '+(d.getMonth()+1)+'. '+d.getFullYear()+'.':'';
+const eur=n=>(Number(n)||0).toLocaleString('hr-HR',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const ST={zaprimljeno:['Stroj je zaprimljen','Vaš stroj čeka na red u radionici.',0],
+ u_radu:['Stroj je na servisu','Serviser radi na vašem stroju.',1],
+ ceka:['Čekamo rezervne dijelove','Popravak nastavljamo čim stignu dijelovi.',1],
+ gotovo:['Stroj je spreman za preuzimanje','Popravak je završen. Možete doći po stroj.',2],
+ neisplativ:['Servis nije isplativ','Procijenili smo da se popravak ne isplati. Nazovite nas ili dođite po stroj.',2],
+ nemoguce:['Stroj nije moguće popraviti','Nazovite nas ili dođite po stroj.',2],
+ vraceno:['Stroj nije moguće popraviti','Nazovite nas ili dođite po stroj.',2]};
+const STEPS=['Zaprimljen','Na servisu','Spreman','Preuzet'];
+let sb=null;
+if(window.supabase&&B.SUPABASE_URL&&!/UPISATI/.test(B.SUPABASE_URL))sb=supabase.createClient(B.SUPABASE_URL,B.SUPABASE_ANON_KEY,{auth:{persistSession:false}});
+
+async function check(n,k){
+ const msg=$('#msg');msg.className='hint';
+ if(!sb){msg.textContent='Provjera trenutno nije dostupna. Nazovite nas na 020 485 832.';return}
+ msg.textContent='Provjeravam…';
+ const {data,error}=await sb.rpc('status_naloga',{p_broj:n,p_kod:k});
+ if(error){msg.className='hint err';msg.textContent='Provjera nije uspjela. Pokušajte ponovno ili nas nazovite.';return}
+ if(!data){$('#res').hidden=true;msg.className='hint err';msg.textContent='Nalog nije pronađen. Provjerite broj naloga i šifru.';return}
+ msg.textContent='';render(data);
+}
+function render(d){
+ let s=ST[d.status]||ST.zaprimljeno;if(d.preuzeto)s=['Stroj je preuzet','Hvala što ste odabrali Britvelu.',3];const stroj=[d.vrsta,d.marka,d.model].filter(Boolean).join(' · ');
+ let extra='';
+ if(['gotovo','neisplativ','nemoguce','vraceno'].includes(d.status)&&!d.preuzeto){
+  const ob=pd(d.obavijesten),rok=Number(d.rok)||0,lz=Number(d.lezarina)||0;
+  const doD=ob&&rok?new Date(ob.getFullYear(),ob.getMonth(),ob.getDate()+rok):null;
+  extra=`<div class="ok">${d.za_platiti!=null&&Number(d.za_platiti)>0&&!d.garancija?`<div>Za platiti pri preuzimanju</div><div class="pay">${eur(d.za_platiti)}</div>`:''}${d.garancija?'<div><b>Garancijski popravak.</b></div>':''}${doD?`<div>Molimo preuzmite stroj do <b>${fd(doD)}</b>${lz?`, nakon toga obračunava se ležarina ${eur(lz)} po danu`:''}.</div>`:''}</div>`;
+ }
+ $('#res').innerHTML=`<div style="color:var(--mute);font-weight:600">Nalog ${esc(d.broj)}</div><div class="big">${esc(s[0])}</div><div>${esc(s[1])}</div>
+ <ol class="steps">${STEPS.map((t,i)=>`<li class="${i<=s[2]?'on':''}">${t}</li>`).join('')}</ol>
+ ${extra}
+ <div class="row">${stroj?`<span>Stroj</span><b>${esc(stroj)}</b>`:''}${d.zaprimljeno?`<span>Zaprimljeno</span><b>${fd(pd(d.zaprimljeno))}</b>`:''}${d.preuzeto?`<span>Preuzeto</span><b>${fd(pd(d.preuzeto))}</b>`:''}${d.nalaz&&(['gotovo','neisplativ','nemoguce','vraceno'].includes(d.status)||d.preuzeto)?`<span>Izvršeni radovi</span><div style="white-space:pre-wrap">${esc(d.nalaz)}</div>`:''}</div>`;
+ $('#res').hidden=false;$('#res').scrollIntoView({behavior:'smooth',block:'start'});
+}
+$('#f').onsubmit=e=>{e.preventDefault();check(e.target.n.value.trim(),e.target.k.value.trim())};
+const p=new URLSearchParams(location.search);
+if(p.get('n')&&p.get('k')){$('#f').n.value=p.get('n');$('#f').k.value=p.get('k').replace(/^(.{3})(.+)$/,'$1-$2');check(p.get('n'),p.get('k'))}
+}
+</script>
+</body>
+</html>

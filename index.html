@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Britvela servisni nalozi</title>
+<meta name="robots" content="noindex">
+<script src="config.js"></script><script src="lib/supabase.js"></script><script src="lib/qrcode.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Condensed:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: radionički, jasan, brz – alat za pult.
+   IDEA: servisni privjesak / radni nalog prikačen na stroj.
+   PICTURE: sam popis naloga sa statusnim oznakama; nalog je papir s crnom glavom.
+   COLOUR & TYPE: Britvela crna #141414 + žuta #FBC707, Barlow / Barlow Condensed.
+   LAYOUT: crna traka, kartice statusa, popis; uređivač u jednom stupcu. */
+:root{color-scheme:light dark;--bg:light-dark(#f3f2ee,#101010);--card:light-dark(#fff,#1b1b1b);--ink:light-dark(#141414,#f1efe8);--mute:light-dark(#66635c,#a19d93);--line:light-dark(#dedbd2,#2f2e2b);--y:#FBC707;--k:#141414;--red:#D7263D;--grn:light-dark(#1f7a3a,#5fce7f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--card);padding:0 16px;font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--y);outline-offset:1px}
+.pri{background:var(--y);border-color:var(--y);color:#141414}.dark{background:#141414;color:#fff;border-color:#141414}.dang{color:var(--red)}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{background:var(--k);color:#fff;padding:14px max(4vw,16px) 0}
+.brand{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.logo{font:800 34px/1 "Barlow Condensed",sans-serif;color:var(--y);letter-spacing:.5px}
+.sub{color:#cfcbbf;font-size:15px}
+.tabs{display:flex;gap:4px;margin-top:12px;overflow-x:auto}
+.tabs button{background:transparent;color:#cfcbbf;border:0;border-radius:8px 8px 0 0;flex:none}
+.tabs button[aria-selected=true]{background:var(--bg);color:var(--ink)}
+#note{margin-inline-start:auto;font-size:14px;color:#cfcbbf}
+</style>
+<header class="top">
+ <div class="brand"><span class="logo">BRITVELA</span><span class="sub">Servis · Kuparsko Polje 4 · 020 485 832</span><span id="note"></span><button id="out" class="hide" style="min-height:36px;background:transparent;color:#cfcbbf;border-color:#444">Odjava</button></div>
+ <nav class="tabs hide" role="tablist" id="tabs">
+  <button role="tab" data-v="list" aria-selected="true">Nalozi</button>
+  <button role="tab" data-v="edit" aria-selected="false" id="tabNew">+ Novi nalog</button>
+  <button role="tab" data-v="set" aria-selected="false">Postavke</button>
+ </nav>
+</header>
+
+<style>
+main{max-width:1240px;margin:0 auto;padding:20px max(4vw,16px) 60px}
+.chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:14px}
+.chip{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;height:auto;padding:10px 14px;background:var(--card);border-left:6px solid var(--c,#999)}
+.chip b{font:700 30px/1 "Barlow Condensed",sans-serif}.chip span{font-size:14px;color:var(--mute);font-weight:500}
+.chip[aria-pressed=true]{outline:2px solid var(--ink)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.bar input{flex:1 1 240px;min-height:44px;border:1px solid var(--line);border-radius:8px;padding:0 12px;background:var(--card)}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:10px;overflow:hidden}
+th{text-align:left;font-size:13px;color:var(--mute);font-weight:600;padding:10px 12px;border-bottom:1px solid var(--line)}
+td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tbody tr{cursor:pointer}tbody tr:hover{background:light-dark(#fbf8ea,#222)}
+.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.br{font:700 18px "Barlow Condensed",sans-serif;white-space:nowrap}
+.st{display:inline-block;padding:2px 10px;border-radius:99px;font-size:13px;font-weight:700;white-space:nowrap;background:var(--c);color:#fff}
+.st.y{color:#141414}
+.lz{display:block;color:var(--red);font-size:13px;font-weight:700;margin-top:3px}
+.empty{background:var(--card);border:2px dashed var(--line);border-radius:12px;padding:40px 20px;text-align:center;color:var(--mute)}
+.small{font-size:13px;color:var(--mute)}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:calc(8em + 12px);text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute);font-size:13px}.stack td:empty{display:none}}
+</style>
+<main>
+<section id="vLogin">
+ <form id="lf" class="box" style="max-width:420px;margin:30px auto;display:grid;gap:12px">
+  <h2 style="font-size:32px">Prijava za osoblje</h2>
+  <label>E-mail<input name="email" type="email" autocomplete="username" required></label>
+  <label>Lozinka<input name="pass" type="password" autocomplete="current-password" required></label>
+  <button class="pri" type="submit">Prijavi se</button>
+  <span class="msg" id="lmsg" role="status"></span>
+  <p class="small" style="margin:0">Kupci status servisa provjeravaju na <a href="status.html">stranici za kupce</a>.</p>
+ </form>
+</section>
+<section id="vList" class="hide">
+ <div class="chips" id="chips"></div>
+ <div class="bar"><input id="q" type="search" placeholder="Traži: broj, kupac, telefon, model, serijski broj…" aria-label="Traži"><button id="csv">Izvoz CSV</button></div>
+ <table class="stack"><thead><tr><th>Broj</th><th>Zaprimljeno</th><th>Kupac</th><th>Stroj</th><th>Status</th><th class="num">Iznos</th></tr></thead><tbody id="rows"></tbody></table>
+ <div id="empty" class="empty hide">Još nema naloga. Kliknite <b>+ Novi nalog</b> kad stroj dođe na servis.</div>
+</section>
+
+<style>
+.ed{display:grid;gap:14px;max-width:900px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.box h3{font-size:22px;margin-bottom:10px}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:10px 14px}
+label{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600}
+label.w{grid-column:1/-1}
+input,select,textarea{min-height:44px;border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:light-dark(#fff,#111);font-weight:400}
+textarea{min-height:80px;resize:vertical}
+.ck{flex-direction:row;align-items:center;gap:10px;min-height:44px}.ck input{width:22px;height:22px;min-height:0}
+.edhead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.edhead h2{font-size:40px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;position:sticky;bottom:0;background:var(--bg);padding:12px 0;border-top:1px solid var(--line)}
+.parts td,.parts th{padding:6px}.parts input{width:100%}
+.parts td:nth-child(3){width:80px}.parts td:nth-child(4){width:110px}.parts td:nth-child(5){width:100px}
+.tot{display:grid;grid-template-columns:1fr auto;gap:4px 20px;max-width:340px;margin:12px 0 0 auto;font-variant-numeric:tabular-nums}
+.tot b{font:800 26px "Barlow Condensed",sans-serif}
+.msg{font-weight:600}
+</style>
+<section id="vEdit" class="hide">
+ <form class="ed" id="f" autocomplete="off">
+  <div class="edhead"><h2 id="edTitle">Novi nalog</h2><span id="edSt"></span></div>
+  <div class="box"><h3>Status</h3><div class="g">
+   <label>Status<select name="status" id="selSt"></select></label>
+   <label>Zaprimljeno<input type="date" name="zaprimljeno" required></label>
+   <label>Serviser<input name="serviser" list="dlSer"></label>
+   <label>Kupac obaviješten<input type="date" name="obavijesten"></label>
+   <label>Preuzeto (stroj je kod kupca)<span style="display:flex;gap:6px"><input type="date" name="preuzeto" style="flex:1;min-width:140px"><button type="button" id="preBtn" style="padding:0 10px">Danas</button></span></label>
+  </div></div>
+  <div class="box"><h3>Kupac</h3><div class="g">
+   <label>Ime i prezime / tvrtka<input name="kupac" required></label>
+   <label>Telefon<input name="tel" type="tel" required></label>
+   <label>E-mail<input name="email" type="email"></label>
+   <label>Adresa / mjesto<input name="adresa"></label>
+  </div></div>
+  <div class="box"><h3>Stroj</h3><div class="g">
+   <label>Vrsta<select name="vrsta" id="selVr"></select></label>
+   <label>Marka<input name="marka" list="dlMarka"></label>
+   <label>Model<input name="model"></label>
+   <label>Serijski broj<input name="serijski"></label>
+   <label class="w">Predana oprema<input name="oprema" placeholder="npr. vodilica, lanac, kofer, baterija 5 Ah, punjač"></label>
+   <label class="w">Opis kvara (što kupac kaže)<textarea name="kvar" required></textarea></label>
+   <label class="w">Stanje stroja pri zaprimanju<input name="stanje" placeholder="npr. ogrebotine na kućištu, puknut poklopac"></label>
+  </div></div>
+  <div class="box"><h3>Garancija i procjena</h3><div class="g">
+   <label class="ck"><input type="checkbox" name="garancija"> Garancijski popravak</label>
+   <label>Broj računa / datum kupnje<input name="racun"></label>
+   <label>Procjena za kupca (€ s PDV-om)<input name="procjena" type="number" step="0.01" min="0" inputmode="decimal"></label>
+   <label class="ck"><input type="checkbox" name="nazvati"> Nazvati kupca prije popravka</label>
+  </div></div>
+  <div class="box"><h3>Servis – interno (popunjava serviser)</h3>
+   <label class="w">Nalaz servisera i izvršeni radovi<textarea name="nalaz"></textarea></label>
+   <h3 style="margin-top:14px">Utrošeni dijelovi</h3>
+   <div style="overflow-x:auto"><table class="parts"><thead><tr><th>Naziv</th><th>Šifra</th><th>Kol.</th><th>Cijena € s PDV (kasa)</th><th class="num">Iznos</th><th></th></tr></thead><tbody id="pRows"></tbody></table></div>
+   <button type="button" id="addP" style="margin-top:8px">+ Dodaj dio</button>
+   <div class="g" style="margin-top:14px">
+    <label>Cijena servisa – rad (€ bez PDV-a)<input name="rad" type="number" step="0.01" min="0" inputmode="decimal"></label>
+    <label class="w">Interna napomena (ne ide kupcu)<textarea name="interno"></textarea></label>
+   </div>
+   <div class="tot"><span>Dijelovi (s PDV-om)</span><span class="num" id="tP">0,00 €</span><span>Servis (bez PDV-a)</span><span class="num" id="tR">0,00 €</span><span id="tVl">PDV na servis</span><span class="num" id="tV">0,00 €</span><span>Servis s PDV-om</span><span class="num" id="tU">0,00 €</span><span><b>Za kupca</b></span><b class="num" id="tB">0,00 €</b></div>
+  </div>
+  <div class="box"><h3>Napomena</h3><textarea name="napomena" style="width:100%"></textarea></div>
+  <div class="acts">
+   <button type="submit" class="pri">Spremi</button>
+   <button type="button" class="dark pdfB" data-m="zap">Zaprimanje – 3 lista (PDF)</button>
+   <button type="button" class="pdfB" data-m="kup">Za vlasnika (PDF)</button>
+   <button type="button" class="pdfB" data-m="int">Interni (PDF)</button>
+   <button type="button" class="pdfB" data-m="ser">Za servisera (PDF)</button>
+   <button type="button" id="cancel">Natrag</button>
+   <button type="button" class="dang" id="del">Obriši</button>
+   <span class="msg" id="msg" role="status"></span>
+  </div>
+ </form>
+</section>
+
+<section id="vSet" class="hide">
+ <form class="ed" id="sf">
+  <div class="box"><h3>Postavke servisa</h3><div class="g">
+   <label>PDV (%)<input name="pdv" type="number" step="0.01" min="0"></label>
+   <label>Rok za preuzimanje (dana od obavijesti)<input name="rok" type="number" min="0"></label>
+   <label>Ležarina (€ po danu)<input name="lezarina" type="number" step="0.01" min="0"></label>
+   <label class="w">Serviseri (odvojeni zarezom)<input name="serviseri"></label>
+   <label class="w">Uvjeti na nalogu<textarea name="uvjeti" rows="5"></textarea></label>
+  </div>
+  <p class="small">U uvjetima {rok} i {lezarina} zamjenjuju se brojevima iznad. Početne vrijednosti su prijedlog – prilagodite ih.</p>
+  </div>
+  <div class="acts"><button class="pri" type="submit">Spremi postavke</button><span class="msg" id="smsg" role="status"></span></div>
+ </form>
+</section>
+</main>
+
+<datalist id="dlMarka"><option>Stihl</option><option>Husqvarna</option><option>Cramer</option><option>Campagnola</option><option>Bogatin</option><option>Cub Cadet</option><option>Titan</option><option>Makita</option><option>Milwaukee</option><option>Bosch</option><option>Metabo</option><option>Honda</option><option>Oleo-Mac</option><option>Echo</option></datalist>
+<datalist id="dlSer"></datalist>
+
+<style>
+#pdf{position:fixed;left:-10000px;top:0;width:794px;height:1123px;background:#fff;color:#141414;font:13px/1.4 Barlow,sans-serif;display:flex;flex-direction:column;color-scheme:light}
+#pdf .ph{background:#fff;color:#141414;padding:24px 36px 12px;border-bottom:2px solid #141414;margin:0 0 0;display:flex;justify-content:space-between;align-items:flex-end}
+#pdf .pl{font:800 44px/1 "Barlow Condensed";color:#141414}#pdf .pl img{height:54px;display:block}
+#pdf .pt{text-align:right;font:700 26px/1.1 "Barlow Condensed"}#pdf .pt small{display:block;font:500 13px Barlow;color:#141414}
+#pdf .ps{display:none}#pdf .ph,#pdf .pf{flex:none}#pdf .pb{gap:8px!important}
+#pdf .pb{padding:18px 36px;flex:1;display:flex;flex-direction:column;gap:10px}
+#pdf .pg{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#pdf .pk{border:1px solid #141414;border-radius:4px;padding:8px 10px}
+#pdf .pk h4{margin:0 0 4px;font:700 13px "Barlow Condensed";text-transform:uppercase;letter-spacing:.6px;color:#555}
+#pdf .r{display:grid;grid-template-columns:110px 1fr;gap:2px 8px}#pdf .r span{color:#555}
+#pdf table{border-radius:0;font-size:12px}#pdf th,#pdf td{padding:4px 6px;border-bottom:1px solid #ccc;color:#141414}
+#pdf .pu{font:800 22px "Barlow Condensed";text-align:right}
+#pdf .sig{display:grid;grid-template-columns:1fr 1fr 1fr;gap:18px;margin-top:auto;padding-top:30px}
+#pdf .sig div{border-top:1.5px solid #141414;padding-top:4px;font-size:11px;color:#555}
+#pdf .pf{background:#fff;color:#333;padding:8px 36px 22px;border-top:1px solid #141414;margin:0 36px;padding-left:0;padding-right:0;font-size:11.5px;display:flex;justify-content:space-between}
+#pdf .lines{white-space:pre-wrap;line-height:26px;background:repeating-linear-gradient(transparent 0 25px,#bbb 25px 26px)}
+#pdf .qr{display:flex;gap:14px;align-items:center;border:2px solid #141414;background:#fff;border-radius:4px;padding:8px 12px;font-size:12.5px}#pdf .qr img{width:84px;height:84px;image-rendering:pixelated}
+#pdf .uv{font-size:11px;color:#333;white-space:pre-wrap}
+</style>
+<div id="pdf" aria-hidden="true"></div>
+
+<script>
+{
+const ST=[['zaprimljeno','Zaprimljen','#5b6470'],['u_radu','Na servisu','#1E6FD9'],['ceka','Čeka dijelove','#c26a00'],['gotovo','Spreman za preuzeti','#FBC707'],['neisplativ','Servis neisplativ','#8a2b3a'],['nemoguce','Nemoguće popraviti','#5a1d2a']];
+const ZAVRSNI=['gotovo','neisplativ','nemoguce'];
+const STM=Object.fromEntries(ST.map(s=>[s[0],s]));STM.vraceno=STM.nemoguce;
+const VR=['Motorna pila','Trimer / kosa','Kosilica','Traktorska kosilica','Freza / motokultivator','Tresač maslina','Puhalo / usisavač lišća','Škare za živicu','Perač pod tlakom','Agregat','Atomizer / prskalica','Akumulatorski alat','Brodski motor','Ostalo'];
+const DEF={pdv:25,rok:30,lezarina:1,serviseri:'',uvjeti:'Procjena cijene je okvirna. Ako trošak popravka prelazi procjenu, kontaktirat ćemo vas prije nastavka radova.\nStroj je potrebno preuzeti u roku od {rok} dana od obavijesti da je popravak završen. Nakon toga obračunava se ležarina od {lezarina} € po danu.\nZa zamijenjene dijelove ne odgovaramo ako ih kupac ne preuzme uz stroj.'};
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const pd=s=>{if(!s)return null;const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
+const fd=s=>{const d=pd(s);return d?d.getDate()+'. '+(d.getMonth()+1)+'. '+d.getFullYear()+'.':''};
+const eur=n=>(Number(n)||0).toLocaleString('hr-HR',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const num=v=>{const n=parseFloat(String(v??'').replace(',','.'));return isFinite(n)?n:0};
+let sb=null,all=[],cfg={...DEF},filt='aktivni',cur=null,parts=[],loaded=false;
+
+const tot=o=>{const p=(o.dijelovi||[]).reduce((s,x)=>s+num(x.kol)*num(x.cijena),0);const r=(o.rad!==undefined&&o.rad!==null&&o.rad!=='')?num(o.rad):num(o.sati)*num(o.satnica);const v=Math.round(r*num(cfg.pdv??25))/100;return{p,r,v,u:r+v,b:p+r+v}};
+const lez=o=>{if(!ZAVRSNI.includes(o.status)||!o.obavijesten||o.preuzeto)return null;const days=Math.floor((pd(today())-pd(o.obavijesten))/864e5);const rok=num(cfg.rok);if(days<=rok)return{dana:rok-days,iznos:0};return{dana:-(days-rok),iznos:(days-rok)*num(cfg.lezarina)}};
+
+function show(v){for(const [k,id] of [['login','vLogin'],['list','vList'],['edit','vEdit'],['set','vSet']])$('#'+id).classList.toggle('hide',k!==v);
+ document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.v===v&&!(v==='edit'&&cur&&cur.id&&b.id==='tabNew'))));scrollTo(0,0)}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{if(b.dataset.v==='edit')openEd(null);else{if(b.dataset.v==='set')fillSet();show(b.dataset.v)}});
+
+$('#selSt').innerHTML=ST.map(s=>`<option value="${s[0]}">${s[1]}</option>`).join('');
+$('#selVr').innerHTML=VR.map(v=>`<option>${v}</option>`).join('');
+
+const fk=k=>k?String(k).slice(0,3)+'-'+String(k).slice(3):'';
+const kodHtml=o=>o.kod?` <span class="small">Šifra za kupca: <b style="font-size:16px;color:var(--ink);letter-spacing:1px">${esc(fk(o.kod))}</b></span>`:'';
+function stBadge(s,o){const t=STM[s]||ST[0];return `<span class="st ${t[0]==='gotovo'?'y':''}" style="--c:${t[2]}">${esc(t[1])}</span>`+(o&&o.preuzeto?` <span class="st" style="--c:#1f7a3a">Preuzeto ${fd(o.preuzeto)}</span>`:'')}
+
+function renderList(){
+ const cnt={aktivni:0,preuzeti:0,svi:all.length};ST.forEach(s=>cnt[s[0]]=0);
+ all.forEach(o=>{if(o.preuzeto){cnt.preuzeti++;return}cnt.aktivni++;const k=o.status==='vraceno'?'nemoguce':o.status;cnt[k]=(cnt[k]||0)+1});
+ const ch=[['aktivni','Aktivni','#141414'],...ST,['preuzeti','Preuzeti','#1f7a3a'],['svi','Svi nalozi','#999']];
+ $('#chips').innerHTML=ch.map(c=>`<button class="chip" data-f="${c[0]}" aria-pressed="${filt===c[0]}" style="--c:${c[2]}"><b>${cnt[c[0]]||0}</b><span>${esc(c[1])}</span></button>`).join('');
+ const q=$('#q').value.trim().toLowerCase();
+ let L=all.filter(o=>filt==='svi'||(filt==='preuzeti'?!!o.preuzeto:!o.preuzeto&&(filt==='aktivni'||o.status===filt||(filt==='nemoguce'&&o.status==='vraceno'))));
+ if(q)L=all.filter(o=>[o.broj,o.kod,o.kupac,o.tel,o.marka,o.model,o.serijski,o.vrsta].join(' ').toLowerCase().includes(q));
+ L.sort((a,b)=>(b.godina-a.godina)||(b.seq-a.seq));
+ $('#rows').innerHTML=L.map(o=>{const z=lez(o);const t=tot(o);
+  const zt=z?(z.iznos>0?`<span class="lz">Ležarina ${eur(z.iznos)} (${-z.dana} d)</span>`:`<span class="small" style="display:block">${z.dana} d do ležarine</span>`):'';
+  return `<tr data-id="${esc(o.id)}"><td class="br">${esc(o.broj)}</td><td>${fd(o.zaprimljeno)}</td><td>${esc(o.kupac)}<div class="small">${esc(o.tel)}</div></td><td>${esc(o.vrsta)}<div class="small">${esc([o.marka,o.model].filter(Boolean).join(' '))}</div></td><td>${stBadge(o.status,o)}${o.garancija?'<div class="small">Garancija</div>':''}${zt}</td><td class="num">${t.b?eur(t.b):(o.procjena?'<span class="small">proc. '+eur(o.procjena)+'</span>':'')}</td></tr>`}).join('');
+ $('#empty').classList.toggle('hide',!loaded||all.length>0);
+}
+$('#chips').onclick=e=>{const b=e.target.closest('.chip');if(b){filt=b.dataset.f;$('#q').value='';renderList()}};
+$('#q').oninput=renderList;
+$('#rows').onclick=e=>{const tr=e.target.closest('tr');if(tr){const o=all.find(x=>x.id===tr.dataset.id);if(o)openEd(o)}};
+
+const F=$('#f');
+function openEd(o){
+ cur=o?{...o}:null;F.reset();$('#msg').textContent='';
+ const d=o||{status:'zaprimljeno',zaprimljeno:today(),vrsta:VR[0]};
+ for(const el of F.elements){if(!el.name)continue;if(el.type==='checkbox')el.checked=!!d[el.name];else el.value=d[el.name]??''}
+ parts=(d.dijelovi||[]).map(x=>({...x}));renderParts();
+ $('#edTitle').textContent=o?'Nalog '+o.broj:'Novi nalog';$('#edSt').innerHTML=o?stBadge(o.status,o)+kodHtml(o):'';
+ $('#del').classList.toggle('hide',!o);
+ $('#dlSer').innerHTML=String(cfg.serviseri||'').split(',').map(s=>s.trim()).filter(Boolean).map(s=>`<option>${esc(s)}</option>`).join('');
+ show('edit');
+}
+function renderParts(){
+ $('#pRows').innerHTML=parts.map((p,i)=>`<tr data-i="${i}"><td><input data-k="naziv" value="${esc(p.naziv)}" aria-label="Naziv"></td><td><input data-k="sifra" value="${esc(p.sifra)}" aria-label="Šifra"></td><td><input data-k="kol" type="number" step="0.01" min="0" value="${esc(p.kol)}" aria-label="Količina"></td><td><input data-k="cijena" type="number" step="0.01" min="0" value="${esc(p.cijena)}" aria-label="Cijena"></td><td class="num">${eur(num(p.kol)*num(p.cijena))}</td><td><button type="button" data-x aria-label="Ukloni">×</button></td></tr>`).join('');
+ calc();
+}
+$('#pRows').oninput=e=>{const i=+e.target.closest('tr').dataset.i,k=e.target.dataset.k;if(k){parts[i][k]=e.target.value;e.target.closest('tr').cells[4].textContent=eur(num(parts[i].kol)*num(parts[i].cijena));calc()}};
+$('#pRows').onclick=e=>{if(e.target.dataset.x!==undefined){parts.splice(+e.target.closest('tr').dataset.i,1);renderParts()}};
+$('#addP').onclick=()=>{parts.push({naziv:'',sifra:'',kol:1,cijena:''});renderParts();$('#pRows tr:last-child input').focus()};
+function formData(){const o={};for(const el of F.elements){if(!el.name)continue;o[el.name]=el.type==='checkbox'?el.checked:el.value.trim()}
+ o.dijelovi=parts.filter(p=>p.naziv||num(p.cijena)).map(p=>({naziv:String(p.naziv||''),sifra:String(p.sifra||''),kol:num(p.kol),cijena:num(p.cijena)}));
+ o.procjena=o.procjena===''?'':num(o.procjena);o.rad=o.rad===''?'':num(o.rad);if(cur){if(cur.sati!==undefined)o.sati=cur.sati;if(cur.satnica!==undefined)o.satnica=cur.satnica}return o}
+function calc(){const t=tot(formData());$('#tP').textContent=eur(t.p);$('#tR').textContent=eur(t.r);$('#tU').textContent=eur(t.u);$('#tVl').textContent='PDV '+num(cfg.pdv)+' % na servis';$('#tV').textContent=eur(t.v);$('#tB').textContent=eur(t.b)}
+F.addEventListener('input',e=>{if(e.target.name==='rad')calc()});
+$('#selSt').onchange=e=>{const v=e.target.value;if(ZAVRSNI.includes(v)&&!F.obavijesten.value)F.obavijesten.value=today()};
+$('#preBtn').onclick=()=>{F.preuzeto.value=today()};
+
+const rowObj=r=>({...(r.d||{}),id:r.id,broj:r.broj,kod:r.kod,status:r.status,godina:r.godina,seq:r.seq});
+function put(o){const i=all.findIndex(x=>x.id===o.id);if(i<0)all.push(o);else all[i]=o}
+async function save(){
+ if(!sb){$('#msg').textContent='Niste prijavljeni.';return null}
+ const o=formData();o.za_platiti=Math.round(tot(o).b*100)/100;
+ const d={...o};
+ $('#msg').textContent='Spremam…';
+ let res;
+ if(cur&&cur.id)res=await sb.from('nalozi').update({status:o.status,d}).eq('id',cur.id).select().single();
+ else res=await sb.from('nalozi').insert({godina:(pd(o.zaprimljeno)||new Date()).getFullYear(),status:o.status,d}).select().single();
+ if(res.error||!res.data){$('#msg').textContent='Greška pri spremanju: '+((res.error&&res.error.message)||'nepoznato');return null}
+ cur=rowObj(res.data);put(cur);
+ $('#msg').textContent='Spremljeno ✓';$('#edTitle').textContent='Nalog '+cur.broj;$('#edSt').innerHTML=stBadge(cur.status,cur)+kodHtml(cur);$('#del').classList.remove('hide');return cur
+}
+F.onsubmit=async e=>{e.preventDefault();if(!F.reportValidity())return;if(await save()){setTimeout(()=>{if($('#msg').textContent==='Spremljeno ✓'){show('list');renderList()}},500)}};
+$('#cancel').onclick=()=>{show('list');renderList()};
+function saveBlob(name,blob){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)}
+let delArm=false;
+$('#del').onclick=async()=>{if(!cur||!sb)return;if(!delArm){delArm=true;$('#del').textContent='Potvrdi brisanje';setTimeout(()=>{delArm=false;$('#del').textContent='Obriši'},4000);return}
+ const {error}=await sb.from('nalozi').delete().eq('id',cur.id);if(error){$('#msg').textContent='Brisanje nije uspjelo.';return}all=all.filter(x=>x.id!==cur.id);show('list');renderList()};
+
+const B=window.BRITVELA||{};
+function qrUrl(o){try{const q=qrcode(0,'M');q.addData(B.STATUS_URL+'?n='+encodeURIComponent(o.broj)+'&k='+encodeURIComponent(o.kod));q.make();return q.createDataURL(6,2)}catch(e){return ''}}
+function loadJs(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+function buildPdf(o,m){const t=tot(o);const I=m==='ser';const uv=String(cfg.uvjeti||'').replace(/\{rok\}/g,cfg.rok).replace(/\{lezarina\}/g,String(cfg.lezarina).replace('.',','));
+ const rw=(a,b)=>b?`<span>${a}</span><b style="font-weight:600">${esc(b)}</b>`:'';
+ const P=(o.dijelovi||[]);const hasRad=o.rad!==''&&o.rad!=null||num(o.sati)>0;const priced=P.length>0||hasRad;
+ const blank=n=>Array.from({length:n},()=>'<tr><td style="height:24px"></td><td></td><td></td><td></td><td></td></tr>').join('');
+ const rows=P.map(p=>`<tr><td>${esc(p.naziv)}</td><td>${esc(p.sifra)}</td><td class="num">${esc(String(p.kol).replace('.',','))}</td><td class="num">${eur(p.cijena)}</td><td class="num">${eur(num(p.kol)*num(p.cijena))}</td></tr>`).join('');
+ const tbl=`<table><thead><tr><th style="width:44%">Naziv dijela</th><th style="width:16%">Šifra</th><th class="num" style="width:8%">Kol.</th><th class="num">Cijena s PDV</th><th class="num">Iznos</th></tr></thead><tbody>${rows}${I?blank(Math.max(3,7-P.length)):''}
+ <tr><td colspan="4" style="height:28px"><b>Cijena servisa (rad) – bez PDV-a</b></td><td class="num">${hasRad?eur(t.r):''}</td></tr></tbody></table>
+ ${I?`<div style="text-align:right;font-size:11px;color:#555;margin-top:4px">Dijelovi: cijena iz kase, s PDV-om. Servis (rad): bez PDV-a – PDV ${num(cfg.pdv)} % dodaje se pri obračunu.</div>`
+ :`<div style="display:grid;grid-template-columns:1fr auto;gap:2px 16px;justify-content:end;margin:6px 0 0 auto;width:340px"><span>Dijelovi (s PDV-om)</span><span class="num">${eur(t.p)}</span><span>Servis (bez PDV-a)</span><span class="num">${eur(t.r)}</span><span>PDV ${num(cfg.pdv)} % na servis</span><span class="num">${eur(t.v)}</span></div><div class="pu">ZA PLATITI: ${eur(t.b)}</div>`}`;
+ const head=`<div class="ph"><div><div class="pl">${B.LOGO?`<img src="${esc(B.LOGO)}" alt="Britvela">`:'BRITVELA'}</div><div style="color:#333;margin-top:4px">Ovlašteni servis Stihl i Husqvarna</div></div><div class="pt" style="display:flex;flex-direction:column;align-items:flex-end;gap:2px">${{kup:'SERVISNI NALOG',int:'SERVISNI NALOG',ser:'RADNI LIST SERVISERA'}[m]}<small style="font-size:12px">${{kup:'Primjerak za vlasnika',int:'Interni primjerak – ostaje u radnji',ser:'Ide uz stroj u radionicu'}[m]}</small><small>Br. ${esc(o.broj)} · ${fd(o.zaprimljeno)}</small></div></div><div class="ps"></div>`;
+ const kup=`<div class="pk"><h4>Kupac</h4><div class="r">${rw('Ime / tvrtka',o.kupac)}${rw('Telefon',o.tel)}${rw('E-mail',o.email)}${rw('Adresa',o.adresa)}</div></div>`;
+ const str=`<div class="pk"><h4>Stroj</h4><div class="r">${rw('Vrsta',o.vrsta)}${rw('Marka',o.marka)}${rw('Model',o.model)}${rw('Serijski br.',o.serijski)}</div></div>`;
+ const kv=`<div class="pk"><h4>Opis kvara</h4><div style="white-space:pre-wrap;min-height:34px">${esc(o.kvar)}</div>${o.oprema?`<div style="margin-top:6px"><span style="color:#555">Predana oprema:</span> ${esc(o.oprema)}</div>`:''}${o.stanje?`<div><span style="color:#555">Stanje pri zaprimanju:</span> ${esc(o.stanje)}</div>`:''}</div>`;
+ const gp=`<div class="pg"><div class="pk"><h4>Garancija</h4>${o.garancija?'☑ DA &nbsp; ☐ NE':'☐ DA &nbsp; ☑ NE'}${o.racun?` &nbsp;·&nbsp; Račun: ${esc(o.racun)}`:''}</div><div class="pk"><h4>Procjena cijene (s PDV-om)</h4>${o.procjena!==''&&o.procjena!=null?eur(o.procjena):'—'}${o.nazvati?' &nbsp;·&nbsp; <b>nazvati prije popravka</b>':''}</div></div>`;
+ let body;
+ if(I){body=`<div class="pg">${kup}${str}</div>${kv}${gp}
+  <div class="pk"><h4>Nalaz servisera i izvršeni radovi</h4><div class="lines" style="min-height:${o.nalaz?60:104}px">${esc(o.nalaz)}</div></div>
+  <div class="pk"><h4>Utrošeni dijelovi i cijena servisa</h4>${tbl}</div>
+  <div class="pk"><h4>Interna napomena</h4><div class="lines" style="min-height:52px">${esc(o.interno)}</div></div>
+  <div class="sig" style="grid-template-columns:1fr 1fr 1fr"><div>Serviser${o.serviser?': '+esc(o.serviser):''}</div><div>Završeno (datum)</div><div>Kupac obaviješten (datum)${o.obavijesten?': '+fd(o.obavijesten):''}</div></div>`}
+ else if(m==='int'){body=`<div class="pg">${kup}${str}</div>${kv}${gp}
+  <div class="pk"><h4>Šifra za kupca (online status)</h4>Broj naloga <b>${esc(o.broj)}</b> &nbsp;·&nbsp; Šifra <b style="letter-spacing:1px;font-size:15px">${esc(fk(o.kod))}</b></div>
+  <div class="pk"><h4>Za ured</h4><div class="lines" style="min-height:104px">Kupac obaviješten (datum, tko): ${o.obavijesten?fd(o.obavijesten):''}
+Naplaćeno (iznos, način plaćanja):
+Broj računa:
+Preuzeto (datum):${o.preuzeto?' '+fd(o.preuzeto):''}</div></div>
+  ${o.napomena?`<div class="pk"><h4>Napomena</h4><div style="white-space:pre-wrap">${esc(o.napomena)}</div></div>`:''}
+  <div class="uv">${esc(uv)}</div>
+  <div class="sig"><div>Kupac – predao stroj, suglasan s uvjetima</div><div>Zaprimio (Britvela)</div><div>Kupac – preuzeo stroj</div></div>`}
+ else{body=`<div class="pg">${kup}${str}</div>${kv}${gp}
+  ${['neisplativ','nemoguce'].includes(o.status)?`<div class="pk"><h4>Status</h4><b style="font-size:15px">${esc(STM[o.status][1])}</b></div>`:''}
+  ${o.nalaz?`<div class="pk"><h4>Izvršeni radovi</h4><div style="white-space:pre-wrap">${esc(o.nalaz)}</div></div>`:''}
+  ${priced?`<div class="pk"><h4>Obračun</h4>${tbl}${o.garancija?'<div style="text-align:right;font-weight:600">Garancijski popravak</div>':''}</div>`:''}
+  ${o.napomena?`<div class="pk"><h4>Napomena</h4><div style="white-space:pre-wrap">${esc(o.napomena)}</div></div>`:''}
+  <div class="qr"><img src="${qrUrl(o)}" alt=""><div><b style="font:700 16px 'Barlow Condensed'">PRATITE STATUS SERVISA ONLINE</b><br>${esc(String(B.STATUS_URL||'').replace(/^https?:\/\//,''))} · skenirajte QR kod ili upišite:<br>Broj naloga <b>${esc(o.broj)}</b> &nbsp; Šifra <b style="letter-spacing:1px">${esc(fk(o.kod))}</b></div></div>
+  <div class="uv">${esc(uv)}</div>
+  <div class="sig"><div>Kupac – predao stroj</div><div>Britvela${o.serviser?' – '+esc(o.serviser):''}</div><div>Kupac – preuzeo stroj${o.preuzeto?' ('+fd(o.preuzeto)+')':''}</div></div>`}
+ $('#pdf').innerHTML=head+`<div class="pb">${body}</div><div class="pf"><span>Britvela · Kuparsko Polje 4, Kupari</span><span>020 485 832</span></div>`}
+document.querySelectorAll('.pdfB').forEach(btn=>btn.onclick=async()=>{const m=btn.dataset.m;if(!F.reportValidity())return;const win=window.open('','_blank');if(win)win.document.write('<p style="font:18px sans-serif;padding:20px">Izrađujem PDF…</p>');const o=await save();if(!o){if(win)win.close();return}
+ $('#msg').textContent='Izrađujem PDF…';
+ try{if(!window.html2canvas)await loadJs('https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js');
+  if(!window.jspdf)await loadJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+  const doc=new jspdf.jsPDF({unit:'mm',format:'a4'});const ms=m==='zap'?['kup','int','ser']:[m];
+  for(let i=0;i<ms.length;i++){buildPdf(o,ms[i]);await document.fonts.ready;await new Promise(r=>setTimeout(r,60));
+   const c=await html2canvas($('#pdf'),{scale:2.5,backgroundColor:'#ffffff'});if(i)doc.addPage();doc.addImage(c.toDataURL('image/jpeg',.92),'JPEG',0,0,210,297)}
+  const blob=doc.output('blob');const name={zap:'Zaprimanje ',kup:'Nalog vlasnik ',int:'Nalog interni ',ser:'Radni list serviser '}[m]+o.broj+'.pdf';
+  const url=URL.createObjectURL(blob);
+  if(win&&!win.closed){win.location.href=url;$('#msg').textContent='PDF otvoren – ispišite ga (Ctrl+P).'}else{saveBlob(name,blob);$('#msg').textContent='PDF preuzet ✓'}
+ }catch(e){if(win)win.close();$('#msg').textContent='PDF nije izrađen, pokušajte ponovno.'}});
+
+$('#csv').onclick=async()=>{const h=['Broj','Zaprimljeno','Status','Kupac','Telefon','E-mail','Vrsta','Marka','Model','Serijski','Garancija','Procjena s PDV','Dijelovi s PDV','Servis bez PDV','PDV na servis','Za kupca','Serviser','Obaviješten','Preuzeto','Kvar'];
+ const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ const L=[...all].sort((a,b)=>(a.godina-b.godina)||(a.seq-b.seq)).map(o=>{const t=tot(o);return[o.broj,fd(o.zaprimljeno),(STM[o.status]||ST[0])[1]+(o.preuzeto?' / preuzeto':''),o.kupac,o.tel,o.email,o.vrsta,o.marka,o.model,o.serijski,o.garancija?'DA':'NE',o.procjena,t.p.toFixed(2).replace('.',','),t.r.toFixed(2).replace('.',','),t.v.toFixed(2).replace('.',','),t.b.toFixed(2).replace('.',','),o.serviser,fd(o.obavijesten),fd(o.preuzeto),o.kvar].map(q).join(';')});
+ saveBlob('Britvela servisni nalozi '+today()+'.csv',new Blob(['\ufeff'+[h.map(q).join(';'),...L].join('\r\n')],{type:'text/csv'}))};
+
+const S=$('#sf');
+function fillSet(){for(const el of S.elements)if(el.name)el.value=cfg[el.name]??'';$('#smsg').textContent=''}
+S.onsubmit=async e=>{e.preventDefault();if(!sb)return;const o={};for(const el of S.elements)if(el.name)o[el.name]=el.type==='number'?num(el.value):el.value;
+ const {error}=await sb.from('postavke').upsert({id:1,d:o});if(error){$('#smsg').textContent='Greška: '+error.message;return}cfg={...DEF,...o};$('#smsg').textContent='Spremljeno ✓'};
+
+renderList();
+async function loadAll(){
+ $('#note').textContent='Učitavanje…';
+ const [n,p]=await Promise.all([sb.from('nalozi').select('*'),sb.from('postavke').select('*').eq('id',1).maybeSingle()]);
+ if(n.error){$('#note').textContent='Greška: '+n.error.message;return}
+ all=n.data.map(rowObj);if(p.data&&p.data.d)cfg={...DEF,...p.data.d};
+ loaded=true;$('#note').textContent=all.length+' naloga';renderList();
+ if(!all.length){const ok=await sb.rpc('je_osoblje');if(ok.data===false)$('#note').textContent='Vaš e-mail nije na popisu osoblja.'}
+}
+async function enter(session){
+ if(!session){show('login');$('#tabs').classList.add('hide');$('#out').classList.add('hide');$('#note').textContent='';return}
+ $('#tabs').classList.remove('hide');$('#out').classList.remove('hide');show('list');await loadAll();
+ if(!window.__rt){window.__rt=sb.channel('nalozi').on('postgres_changes',{event:'*',schema:'public',table:'nalozi'},pl=>{
+  if(pl.eventType==='DELETE'){all=all.filter(x=>x.id!==(pl.old&&pl.old.id))}else if(pl.new&&pl.new.id){put(rowObj(pl.new))}
+  if(!$('#vList').classList.contains('hide'))renderList()}).subscribe()}
+}
+(async()=>{
+ if(!window.supabase||!B.SUPABASE_URL||/UPISATI/.test(B.SUPABASE_URL)){show('login');$('#lmsg').textContent='Aplikacija još nije povezana s bazom (config.js).';return}
+ sb=supabase.createClient(B.SUPABASE_URL,B.SUPABASE_ANON_KEY);
+ $('#lf').onsubmit=async e=>{e.preventDefault();$('#lmsg').textContent='Prijava…';const f=e.target;
+  const {error}=await sb.auth.signInWithPassword({email:f.email.value.trim(),password:f.pass.value});
+  $('#lmsg').textContent=error?'Pogrešan e-mail ili lozinka.':''};
+ $('#out').onclick=()=>sb.auth.signOut();
+ let last=null;
+ sb.auth.onAuthStateChange((ev,session)=>{const u=session&&session.user&&session.user.id||null;if(u===last&&ev!=='INITIAL_SESSION')return;last=u;setTimeout(()=>enter(session),0)});
+ addEventListener('focus',()=>{if(last&&!$('#vList').classList.contains('hide'))loadAll()});
+})();
+}
+</script>
+</body>
+</html>
