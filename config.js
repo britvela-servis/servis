@@ -3,6 +3,6 @@
 window.BRITVELA = {
   SUPABASE_URL: 'https://ugzccwrwuljyullpjnxi.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_Y90FrrX0YtGNtbZDKeW9dw_J18phfr1',
-  STATUS_URL: 'https://servis.britvela.hr/status.html',
+  STATUS_URL: 'https://britvela-servis.github.io/servis/status.html',
   LOGO: ''  // npr. 'logo.png' (crni logo na bijeloj/prozirnoj podlozi)
 };
